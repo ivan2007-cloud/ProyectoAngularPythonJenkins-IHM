@@ -97,16 +97,21 @@ pipeline {
             }
             // Bloque parallel: lanza simultáneamente las dos sub-etapas internas en lugar de esperar una a la otra.
             parallel {
-                // Rama paralela 1: ejecuta las pruebas automáticas del backend en Python.
+                // Rama paralela 1 (Apartado E6): ejecuta las pruebas automáticas del backend en Python
+                // y genera el informe XML 'resultados.xml' para que Jenkins lo muestre gráficamente.
                 stage('Test Backend') {
-                    // Bloque steps: dentro de 'backend', activa 'venv' y lanza pytest guardando el informe en 'report.xml'.
+                    // Bloque steps: dentro de 'backend', activa 'venv' y lanza pytest guardando el informe en 'resultados.xml'.
                     steps {
                         dir('backend') {
-                            sh '. venv/bin/activate && pytest --junitxml=report.xml'
+                            sh '. venv/bin/activate && pytest --junitxml=resultados.xml'
                         }
                     }
-                    // Bloque post de etapa: publica siempre el resultado de 'backend/report.xml' en Jenkins.
-                    post { always { junit 'backend/report.xml' } }
+                    // Bloque post de etapa (Apartado E6): publica siempre el resultado de 'backend/resultados.xml' en Jenkins.
+                    post {
+                        always {
+                            junit 'backend/resultados.xml'
+                        }
+                    }
                 }
 
                 // Rama paralela 2: ejecuta las pruebas unitarias de la interfaz web en Angular.
@@ -144,10 +149,10 @@ pipeline {
                       echo "[Deploy backend] Sincronizando archivos..."
                       # Copia los archivos de la carpeta local 'backend/' hacia la ruta indicada por las variables
                       # $PY_HOST (deploy@srv-python) y $PY_DIR (/opt/miapp-backend) definidas en 'environment',
-                      # usando las opciones de $SSH_OPTS y excluyendo archivos temporales y de tests.
+                      # usando las opciones de $SSH_OPTS y excluyendo archivos temporales, de tests y los informes XML.
                       rsync -az --delete \
                         --itemize-changes \
-                        --exclude venv --exclude tests --exclude __pycache__ --exclude pytest.ini --exclude report.xml \
+                        --exclude venv --exclude tests --exclude __pycache__ --exclude pytest.ini --exclude report.xml --exclude resultados.xml \
                         -e "ssh $SSH_OPTS" backend/ $PY_HOST:$PY_DIR/
 
                       echo "[Deploy backend] Instalando dependencias y reiniciando el servicio..."
@@ -216,15 +221,6 @@ pipeline {
                 }
             }
         }
-
-        stage('Prueba Credencial') {
-    steps {
-        withCredentials([string(credentialsId: 'token-demo', variable: 'MI_TOKEN')]) {
-            sh 'echo "El valor del secreto es: $MI_TOKEN"'
-        }
-    }
-}
-
     }
 
     // Bloque post global: acciones finales que Jenkins ejecuta cuando terminan todas las etapas.
