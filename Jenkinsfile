@@ -127,6 +127,19 @@ pipeline {
                 '''
             }
         }
+
+    stage('Verificar despliegue') {
+    steps {
+        // Reintenta hasta 5 veces esperando 3 segundos por si el servicio tarda en arrancar
+        retry(5) {
+            sh 'sleep 3 && curl -fsS http://srv-python:8000/api/health'
+        }
+        retry(5) {
+            sh 'sleep 3 && curl -fsS http://srv-angular/api/tareas'
+        }
+    }
+}
+
     }
 
     post {
