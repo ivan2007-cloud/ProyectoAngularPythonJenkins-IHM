@@ -12,6 +12,14 @@ pipeline {
     // cualquier máquina o contenedor disponible (en nuestro caso, el propio contenedor 'jenkins').
     agent any
 
+    // Bloque parameters (Apartado E2): define opciones interactivas que el usuario elige antes de lanzar el build.
+    parameters {
+        // Parámetro desplegable llamado ENTORNO con dos opciones posibles (por defecto coge la primera: desarrollo).
+        choice(name: 'ENTORNO', choices: ['desarrollo', 'producción'], description: 'Elige el entorno de despliegue')
+        // Parámetro booleano (casilla de verificación) marcado por defecto (true) para decidir si pasan los tests.
+        booleanParam(name: 'EJECUTAR_TEST', defaultValue: true, description: 'Marcar para ejecutar los tests')
+    }
+
     // Bloque environment: define variables globales reutilizables en cualquier etapa del pipeline.
     environment {
         // Usuario 'deploy' (creado en los Dockerfile de infraestructura) y nombres de los contenedores
@@ -35,12 +43,13 @@ pipeline {
             steps { checkout scm }
         }
 
-        // Etapa 2: muestra en la consola información básica de la ejecución actual.
+        // Etapa 2: muestra en la consola información básica de la ejecución actual y los parámetros elegidos.
         stage('Info build') {
-            // Bloque steps: imprime por pantalla las variables predefinidas que Jenkins crea automáticamente
-            // en cada ejecución: JOB_NAME (nombre de la tarea) y BUILD_NUMBER (número de ejecución).
+            // Bloque steps: imprime por pantalla las variables predefinidas de Jenkins (JOB_NAME y BUILD_NUMBER)
+            // y los valores elegidos en el bloque parameters (params.ENTORNO y params.EJECUTAR_TEST).
             steps {
                 echo "Ejecutando job: ${env.JOB_NAME} | Build número: ${env.BUILD_NUMBER}"
+                echo "Entorno seleccionado: ${params.ENTORNO} | Ejecutar tests: ${params.EJECUTAR_TEST}"
             }
         }
 
@@ -73,6 +82,10 @@ pipeline {
 
         // Etapa 5: ejecuta las pruebas automáticas del backend para comprobar que la API funciona.
         stage('Backend: tests') {
+            // Condición when (Apartado E2): solo ejecuta esta etapa si el parámetro booleano EJECUTAR_TEST está marcado.
+            when {
+                expression { return params.EJECUTAR_TEST == true }
+            }
             // Bloque steps: dentro de la carpeta 'backend', activa 'venv' y lanza pytest sobre los tests
             // del repositorio, guardando el resultado en un fichero nuevo llamado 'report.xml'.
             steps {
@@ -97,6 +110,10 @@ pipeline {
 
         // Etapa 7: ejecuta las pruebas unitarias de la interfaz web en Angular.
         stage('Frontend: tests') {
+            // Condición when (Apartado E2): solo ejecuta los tests de Angular si EJECUTAR_TEST está marcado.
+            when {
+                expression { return params.EJECUTAR_TEST == true }
+            }
             // Bloque steps: dentro de la carpeta 'frontend' del repositorio, lanza los tests de Angular
             // usando el navegador oculto 'ChromeHeadlessCI' (configurado en karma.conf.js e instalado en Jenkins).
             steps {
