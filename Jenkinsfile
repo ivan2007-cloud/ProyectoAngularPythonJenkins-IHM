@@ -20,7 +20,7 @@ pipeline {
         booleanParam(name: 'EJECUTAR_TEST', defaultValue: true, description: 'Marcar para ejecutar los tests')
     }
 
-    // Bloque environment: define variables globales reutilizables en cualquier etapa del pipeline.
+    // Bloque environment (Apartado E1): define variables globales reutilizables en cualquier etapa del pipeline.
     environment {
         // Usuario 'deploy' (creado en los Dockerfile de infraestructura) y nombres de los contenedores
         // 'srv-python' y 'srv-angular' (definidos en el archivo docker-compose.yml).
@@ -80,50 +80,48 @@ pipeline {
             }
         }
 
-        // Etapa 5: ejecuta las pruebas automáticas del backend para comprobar que la API funciona.
-        stage('Backend: tests') {
-            // Condición when (Apartado E2): solo ejecuta esta etapa si el parámetro booleano EJECUTAR_TEST está marcado.
-            when {
-                expression { return params.EJECUTAR_TEST == true }
-            }
-            // Bloque steps: dentro de la carpeta 'backend', activa 'venv' y lanza pytest sobre los tests
-            // del repositorio, guardando el resultado en un fichero nuevo llamado 'report.xml'.
-            steps {
-                dir('backend') {
-                    sh '. venv/bin/activate && pytest --junitxml=report.xml'
-                }
-            }
-            // Bloque post de etapa: se ejecuta justo al terminar esta etapa. Con 'always' le decimos que
-            // lea siempre el archivo 'backend/report.xml' generado arriba para mostrar los resultados en Jenkins.
-            post { always { junit 'backend/report.xml' } }
-        }
-
-        // Etapa 6: descarga e instala los paquetes de Node.js necesarios para el frontend en Angular.
+        // Etapa 5: descarga e instala los paquetes de Node.js necesarios para el frontend antes de lanzar los tests.
         stage('Frontend: dependencias') {
             // Bloque steps: entra en la carpeta 'frontend' (del repositorio Git) e instala las dependencias
             // definidas en el archivo 'frontend/package.json'.
             steps {
-                // Con package-lock.json commiteado, cambiar por: npm ci
                 dir('frontend') { sh 'npm install --no-audit --no-fund' }
             }
         }
 
-        // Etapa 7: ejecuta las pruebas unitarias de la interfaz web en Angular.
-        stage('Frontend: tests') {
-            // Condición when (Apartado E2): solo ejecuta los tests de Angular si EJECUTAR_TEST está marcado.
+        // Etapa 6 (Apartado E4): etapa padre que ejecuta a la vez los tests del backend y del frontend para ahorrar tiempo.
+        stage('Tests en Paralelo') {
+            // Condición when (Apartado E2): solo ejecuta este bloque paralelo si EJECUTAR_TEST está marcado.
             when {
                 expression { return params.EJECUTAR_TEST == true }
             }
-            // Bloque steps: dentro de la carpeta 'frontend' del repositorio, lanza los tests de Angular
-            // usando el navegador oculto 'ChromeHeadlessCI' (configurado en karma.conf.js e instalado en Jenkins).
-            steps {
-                dir('frontend') {
-                    sh 'npx ng test --watch=false --browsers=ChromeHeadlessCI'
+            // Bloque parallel: lanza simultáneamente las dos sub-etapas internas en lugar de esperar una a la otra.
+            parallel {
+                // Rama paralela 1: ejecuta las pruebas automáticas del backend en Python.
+                stage('Test Backend') {
+                    // Bloque steps: dentro de 'backend', activa 'venv' y lanza pytest guardando el informe en 'report.xml'.
+                    steps {
+                        dir('backend') {
+                            sh '. venv/bin/activate && pytest --junitxml=report.xml'
+                        }
+                    }
+                    // Bloque post de etapa: publica siempre el resultado de 'backend/report.xml' en Jenkins.
+                    post { always { junit 'backend/report.xml' } }
+                }
+
+                // Rama paralela 2: ejecuta las pruebas unitarias de la interfaz web en Angular.
+                stage('Test Frontend') {
+                    // Bloque steps: dentro de 'frontend', lanza los tests usando el navegador oculto 'ChromeHeadlessCI'.
+                    steps {
+                        dir('frontend') {
+                            sh 'npx ng test --watch=false --browsers=ChromeHeadlessCI'
+                        }
+                    }
                 }
             }
         }
 
-        // Etapa 8: compila el proyecto Angular para generar los archivos web listos para producción.
+        // Etapa 7: compila el proyecto Angular para generar los archivos web listos para producción.
         stage('Frontend: build') {
             // Bloque steps: dentro de 'frontend', compila la aplicación generando el resultado final
             // en la ruta 'frontend/dist/tareas/browser/' (ruta definida en el archivo angular.json).
@@ -132,7 +130,7 @@ pipeline {
             }
         }
 
-        // Etapa 9: envía el código del backend al servidor Python y reinicia el servicio.
+        // Etapa 8: envía el código del backend al servidor Python y reinicia el servicio.
         stage('Deploy backend') {
             // Condición when: esta etapa solo se ejecuta si la función esMain() devuelve verdadero (rama main).
             when { expression { esMain() } }
@@ -171,7 +169,7 @@ pipeline {
             }
         }
 
-        // Etapa 10: sube la web compilada de Angular al servidor Nginx.
+        // Etapa 9: sube la web compilada de Angular al servidor Nginx.
         stage('Deploy frontend') {
             // Condición when: solo despliega si estamos en la rama principal (main).
             when { expression { esMain() } }
@@ -188,7 +186,7 @@ pipeline {
             }
         }
 
-        // Etapa 11: hace una comprobación rápida (smoke test) para ver si las URLs responden.
+        // Etapa 10: hace una comprobación rápida (smoke test) para ver si las URLs responden.
         stage('Smoke test') {
             // Condición when: solo se ejecuta si se ha desplegado desde la rama main.
             when { expression { esMain() } }
@@ -203,7 +201,7 @@ pipeline {
             }
         }
 
-        // Etapa 12: verificación final del despliegue añadida en el apartado C.2.
+        // Etapa 11: verificación final del despliegue añadida en el apartado C.2.
         stage('Verificar despliegue') {
             // Bloque steps: reintenta hasta 5 veces (esperando 3 segundos entre intentos) conectar con curl
             // al backend ('http://srv-python:8000/api/health') y al proxy del frontend ('http://srv-angular/api/tareas').
