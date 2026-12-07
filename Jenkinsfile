@@ -11,13 +11,19 @@ pipeline {
         PY_HOST  = 'deploy@srv-python'
         WEB_HOST = 'deploy@srv-angular'
         PY_DIR   = '/opt/miapp-backend'
-        WEB_DIR  = ''
+        WEB_DIR  = '/var/www/miapp'
         SSH_OPTS = '-o StrictHostKeyChecking=no'
     }
 
     stages {
         stage('Checkout') {
             steps { checkout scm }
+        }
+
+        stage('Info build') {
+            steps {
+                echo "Ejecutando job: ${env.JOB_NAME} | Build número: ${env.BUILD_NUMBER}"
+            }
         }
 
         stage('Backend: dependencias') {
@@ -105,7 +111,7 @@ pipeline {
                 sshagent(['ssh-deploy']) {
                     sh '''
                       rsync -az --delete -e "ssh $SSH_OPTS" \
-                        frontend/dist/tareas/browser/ $WEB_HOST:/var/www/miapp /
+                        frontend/dist/tareas/browser/ $WEB_HOST:$WEB_DIR/
                     '''
                 }
             }
