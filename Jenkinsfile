@@ -216,6 +216,15 @@ pipeline {
                 }
             }
         }
+
+        stage('Prueba Credencial') {
+    steps {
+        withCredentials([string(credentialsId: 'token-demo', variable: 'MI_TOKEN')]) {
+            sh 'echo "El valor del secreto es: $MI_TOKEN"'
+        }
+    }
+}
+
     }
 
     // Bloque post global: acciones finales que Jenkins ejecuta cuando terminan todas las etapas.
