@@ -8,7 +8,7 @@ import { Tarea, TareasService } from './tareas.service';
   imports: [FormsModule],
   template: `
     <main>
-      <h1>Tareas del despliegue</h1>
+      <h1>Tareas del despliegue IVAN HIDALGO</h1>
       <p class="sub">Angular en srv-angular, Flask en srv-python.</p>
 
       <form (submit)="anadir(); $event.preventDefault()">
