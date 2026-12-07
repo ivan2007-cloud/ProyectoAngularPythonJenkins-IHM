@@ -12,6 +12,12 @@ pipeline {
     // cualquier máquina o contenedor disponible (en nuestro caso, el propio contenedor 'jenkins').
     agent any
 
+    // Bloque triggers (Apartado E11): programa a Jenkins para que revise automáticamente cada 2 minutos
+    // si hay commits nuevos en nuestro repositorio de GitHub y lance el pipeline solo sin pulsar nada.
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     // Bloque parameters (Apartado E2): define opciones interactivas que el usuario elige antes de lanzar el build.
     parameters {
         // Parámetro desplegable llamado ENTORNO con dos opciones posibles (por defecto coge la primera: desarrollo).
@@ -126,16 +132,28 @@ pipeline {
             }
         }
 
-        // Etapa 7: compila el proyecto Angular para generar los archivos web listos para producción.
+        // Etapa 7 (Apartado E7): compila el proyecto Angular y archiva el resultado en Jenkins.
         stage('Frontend: build') {
-            // Bloque steps: dentro de 'frontend', compila la aplicación generando el resultado final
-            // en la ruta 'frontend/dist/tareas/browser/' (ruta definida en el archivo angular.json).
+            // Bloque steps: primero compila Angular generando 'frontend/dist/tareas/browser/' (definido en angular.json)
+            // y después usa 'archiveArtifacts' para guardar todos los ficheros de 'frontend/dist/**' en Jenkins.
             steps {
                 dir('frontend') { sh 'npx ng build --configuration production' }
+                archiveArtifacts artifacts: 'frontend/dist/**', fingerprint: true
             }
         }
 
-        // Etapa 8: envía el código del backend al servidor Python y reinicia el servicio.
+        // Etapa 8 (Apartado E10): pausa el pipeline antes de desplegar para pedir autorización manual.
+        stage('Aprobación Despliegue') {
+            // Bloque steps: envuelve el comando 'input' en un 'timeout' de 2 minutos para que, si nadie
+            // pulsa aceptar o rechazar en ese tiempo, el build se aborte solo y no quede colgado.
+            steps {
+                timeout(time: 2, unit: 'MINUTES') {
+                    input message: '¿Autorizas el despliegue de la aplicación?', ok: 'Sí, desplegar'
+                }
+            }
+        }
+
+        // Etapa 9: envía el código del backend al servidor Python y reinicia el servicio.
         stage('Deploy backend') {
             // Condición when: esta etapa solo se ejecuta si la función esMain() devuelve verdadero (rama main).
             when { expression { esMain() } }
@@ -174,7 +192,7 @@ pipeline {
             }
         }
 
-        // Etapa 9: sube la web compilada de Angular al servidor Nginx.
+        // Etapa 10: sube la web compilada de Angular al servidor Nginx.
         stage('Deploy frontend') {
             // Condición when: solo despliega si estamos en la rama principal (main).
             when { expression { esMain() } }
@@ -191,7 +209,7 @@ pipeline {
             }
         }
 
-        // Etapa 10: hace una comprobación rápida (smoke test) para ver si las URLs responden.
+        // Etapa 11: hace una comprobación rápida (smoke test) para ver si las URLs responden.
         stage('Smoke test') {
             // Condición when: solo se ejecuta si se ha desplegado desde la rama main.
             when { expression { esMain() } }
@@ -206,7 +224,7 @@ pipeline {
             }
         }
 
-        // Etapa 11: verificación final del despliegue añadida en el apartado C.2.
+        // Etapa 12: verificación final del despliegue añadida en el apartado C.2.
         stage('Verificar despliegue') {
             // Bloque steps: reintenta hasta 5 veces (esperando 3 segundos entre intentos) conectar con curl
             // al backend ('http://srv-python:8000/api/health') y al proxy del frontend ('http://srv-angular/api/tareas').
@@ -223,12 +241,20 @@ pipeline {
         }
     }
 
-    // Bloque post global: acciones finales que Jenkins ejecuta cuando terminan todas las etapas.
+    // Bloque post global (Apartado E9): acciones finales que Jenkins ejecuta al terminar el pipeline
+    // mostrando mensajes distintos con las variables automáticas JOB_NAME, BUILD_NUMBER y BUILD_URL.
     post {
+        // Se ejecuta siempre al final, haya ido bien o haya fallado alguna etapa.
+        always {
+            echo "Pipeline finalizado: ${env.JOB_NAME} #${env.BUILD_NUMBER} - Ver en: ${env.BUILD_URL}"
+        }
         // Se ejecuta únicamente si todas las etapas anteriores han terminado bien (en verde).
-        success { echo 'Despliegue correcto' }
+        success {
+            echo "ÉXITO: El despliegue de ${env.JOB_NAME} (#${env.BUILD_NUMBER}) ha terminado correctamente."
+        }
         // Se ejecuta únicamente si alguna etapa del pipeline ha fallado (en rojo).
-        failure { echo 'El pipeline ha fallado' }
-        // Ampliación para los alumnos: enviar aquí una notificación (mail, Slack, Discord...)
+        failure {
+            echo "FALLO: Algo ha salido mal en ${env.JOB_NAME} (#${env.BUILD_NUMBER}). Revisa ${env.BUILD_URL}"
+        }
     }
 }
