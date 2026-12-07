@@ -127,18 +127,18 @@ pipeline {
                       set -eu
 
                       echo "[Deploy backend] Sincronizando archivos..."
-                      // Copia los archivos de la carpeta local 'backend/' hacia la ruta indicada por las variables
-                      // $PY_HOST (deploy@srv-python) y $PY_DIR (/opt/miapp-backend) definidas en 'environment',
-                      // usando las opciones de $SSH_OPTS y excluyendo archivos temporales y de tests.
+                      # Copia los archivos de la carpeta local 'backend/' hacia la ruta indicada por las variables
+                      # $PY_HOST (deploy@srv-python) y $PY_DIR (/opt/miapp-backend) definidas en 'environment',
+                      # usando las opciones de $SSH_OPTS y excluyendo archivos temporales y de tests.
                       rsync -az --delete \
                         --itemize-changes \
                         --exclude venv --exclude tests --exclude __pycache__ --exclude pytest.ini --exclude report.xml \
                         -e "ssh $SSH_OPTS" backend/ $PY_HOST:$PY_DIR/
 
                       echo "[Deploy backend] Instalando dependencias y reiniciando el servicio..."
-                      // Se conecta por SSH a $PY_HOST (deploy@srv-python), entra en la ruta '/opt/miapp-backend'
-                      // del contenedor, crea/activa su entorno virtual 'venv', instala 'requirements.txt'
-                      // y reinicia el servicio 'miapp-backend' gestionado por Supervisor (infra/srv-python/miapp.conf).
+                      # Se conecta por SSH a $PY_HOST (deploy@srv-python), entra en la ruta '/opt/miapp-backend'
+                      # del contenedor, crea/activa su entorno virtual 'venv', instala 'requirements.txt'
+                      # y reinicia el servicio 'miapp-backend' gestionado por Supervisor (infra/srv-python/miapp.conf).
                       ssh $SSH_OPTS $PY_HOST '
                         set -eu
                         cd /opt/miapp-backend &&
@@ -201,12 +201,6 @@ pipeline {
                 }
             }
         }
-
-        stage('Info Build') {
-    steps {
-        echo "Ejecutando el job ${env.JOB_NAME} - Build número ${env.BUILD_NUMBER}"
-    }
-}
     }
 
     // Bloque post global: acciones finales que Jenkins ejecuta cuando terminan todas las etapas.
@@ -215,5 +209,6 @@ pipeline {
         success { echo 'Despliegue correcto' }
         // Se ejecuta únicamente si alguna etapa del pipeline ha fallado (en rojo).
         failure { echo 'El pipeline ha fallado' }
+        // Ampliación para los alumnos: enviar aquí una notificación (mail, Slack, Discord...)
     }
 }
