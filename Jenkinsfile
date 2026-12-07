@@ -201,6 +201,12 @@ pipeline {
                 }
             }
         }
+
+        stage('Info Build') {
+    steps {
+        echo "Ejecutando el job ${env.JOB_NAME} - Build número ${env.BUILD_NUMBER}"
+    }
+}
     }
 
     // Bloque post global: acciones finales que Jenkins ejecuta cuando terminan todas las etapas.
